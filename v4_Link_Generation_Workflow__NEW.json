@@ -1,0 +1,226 @@
+{
+  "name": "v4 Link Generation Workflow (NEW - closes the token gap)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1iEBwsXhaRgkUgUtky1EQiA4HtyO9_vG2VsRdmnbZlmo/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 600320203,
+          "mode": "list",
+          "cachedResultName": "Form responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iEBwsXhaRgkUgUtky1EQiA4HtyO9_vG2VsRdmnbZlmo/edit#gid=600320203"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "9c08603e-4a4a-41cb-bcc6-9c4fdf17b1b7",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        32,
+        0
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "IJwTS7AnDNZ7TAjp",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.Email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e575f66b-ccb3-43f5-89a3-512e400fce0e",
+      "name": "Has Email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ----- Generate a token + normalize JD_code into the TestType tab names -----\n// This is the piece that was missing: v3a used to just email a link with\n// no token, and nothing ever wrote a row to the Candidates sheet in the\n// second spreadsheet, so the assessment agent had nothing to look up.\n\nconst row = $json;\n\n// Simple RFC4122 v4 UUID generator (works even if crypto.randomUUID is unavailable\n// in the n8n Code node sandbox)\nfunction uuidv4() {\n  if (typeof crypto !== 'undefined' && crypto.randomUUID) {\n    return crypto.randomUUID();\n  }\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\nconst token = uuidv4();\n\n// Same mapping used in the Assessment Agent's \"Validate Candidate\" node -\n// keep these two in sync if you add new test types.\nconst typeMap = { 'MTBD': 'MTBD', 'NVH': 'NVH', 'CRASH': 'CRASH', 'CFD_SURVEY': 'CFD_Survey' };\nconst rawType = (row.JD_code || '').toString().trim().toUpperCase();\nconst testType = typeMap[rawType] || rawType; // fall back to the raw value so nothing is silently dropped\n\nreturn {\n  token,\n  name: row['Name '] || row.Name || '',\n  email: row.Email,\n  jdCodeRaw: row.JD_code || '',\n  testType,\n  linkSentAt: new Date().toISOString()\n};"
+      },
+      "id": "b1a1a001-0000-4000-8000-000000000001",
+      "name": "Generate Token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1luJ2eEcie5ezTsoH_vrgXmOyeKiW5cTEHVLhXCXPkys/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1486288751,
+          "mode": "list",
+          "cachedResultName": "Candidates",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1luJ2eEcie5ezTsoH_vrgXmOyeKiW5cTEHVLhXCXPkys/edit#gid=1486288751"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Token": "={{ $json.token }}",
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "TestType": "={{ $json.testType }}",
+            "Stage": "new",
+            "Status": "Not Started",
+            "LinkSentAt": "={{ $json.linkSentAt }}",
+            "CurrentQuestionIndex": 0
+          },
+          "matchingColumns": [
+            "Token"
+          ],
+          "schema": [
+            { "id": "Token", "displayName": "Token", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Name", "displayName": "Name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Stage", "displayName": "Stage", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "CurrentQuestionIndex", "displayName": "CurrentQuestionIndex", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "Score", "displayName": "Score", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "StartedAt", "displayName": "StartedAt", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "SubmittedAt", "displayName": "SubmittedAt", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "LinkSentAt", "displayName": "LinkSentAt", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "TestType", "displayName": "TestType", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b1a1a001-0000-4000-8000-000000000002",
+      "name": "Create Candidate Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        672,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jcvezr52yKVlRZZ9",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "tejasgayake4@gmai.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "Selection for the Assessment round",
+        "emailFormat": "text",
+        "text": "=hi {{ $json.name }},\nYour Resume has been Shortlisted, and selected for the Assessment round.\n\nClick the link below to start your assessment:\nhttps://tg3142.app.n8n.cloud/webhook/9a4eaf6a-0bfa-4082-9523-0dbbb6b71f46/chat\n\nWhen the chat opens, paste this token as your very first message (it identifies you - please don't share it):\n{{ $json.token }}\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b1a1a001-0000-4000-8000-000000000003",
+      "name": "Send Email (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        896,
+        0
+      ],
+      "webhookId": "82819c64-f293-4322-903c-acc94bd717d5",
+      "credentials": {
+        "smtp": {
+          "id": "cvguWQWDsYjH0tMK",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          { "node": "Has Email", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Has Email": {
+      "main": [
+        [
+          { "node": "Generate Token", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate Token": {
+      "main": [
+        [
+          { "node": "Create Candidate Row", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Create Candidate Row": {
+      "main": [
+        [
+          { "node": "Send Email (SMTP)", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "00000000-0000-0000-0000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "9404aeea4fa13502b8ead77eaccdf8eafacec1f252e9045387a578b162db83ba"
+  },
+  "nodeGroups": [],
+  "id": "v4LinkGenNEW01",
+  "tags": []
+}

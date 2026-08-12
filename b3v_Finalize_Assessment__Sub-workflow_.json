@@ -1,0 +1,415 @@
+{
+  "name": "b3v Finalize Assessment (Sub-workflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "token"
+            },
+            {
+              "name": "totalQuestions",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "dd727284-078d-4051-9251-15a7bcd4405d",
+      "name": "When Called by Agent",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1luJ2eEcie5ezTsoH_vrgXmOyeKiW5cTEHVLhXCXPkys/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "AnswerKeys"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Token",
+              "lookupValue": "={{ $json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "84d7b16c-b7e3-4d8c-8159-6e81ce326044",
+      "name": "Read Answer Key",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        336,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jcvezr52yKVlRZZ9",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1luJ2eEcie5ezTsoH_vrgXmOyeKiW5cTEHVLhXCXPkys/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Responses"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Token",
+              "lookupValue": "={{ $('When Called by Agent').item.json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6fda753c-1f87-4374-8573-fe470a961677",
+      "name": "Read All Responses",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        560,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jcvezr52yKVlRZZ9",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ----- Deterministic score computation -----\nconst trigger = $('When Called by Agent').first().json;\nconst keyRows = $('Read Answer Key').all().map(i => i.json);\nconst responses = $('Read All Responses').all().map(i => i.json);\n\nif (!keyRows || keyRows.length === 0) {\n  return {\n    token: trigger.token,\n    error: true,\n    hasAnswers: false,\n    message: 'No stored answer key found for this token.'\n  };\n}\n\n// Only count rows that actually represent a recorded answer for this token.\nconst validResponses = responses.filter(r => {\n  const qid = (r.QuestionID === undefined || r.QuestionID === null) ? '' : String(r.QuestionID).trim();\n  return qid !== '';\n});\n\n// Guard: if no answers were ever recorded, do NOT store a bogus 0 score.\nif (validResponses.length === 0) {\n  return {\n    token: trigger.token,\n    error: true,\n    hasAnswers: false,\n    message: 'No answers were recorded for this candidate, so the assessment cannot be finalized. Please make sure every question is answered (via Record Answer) before finalizing.'\n  };\n}\n\nlet answerKey = {};\ntry { answerKey = JSON.parse(keyRows[0].AnswerKeyJSON || '{}'); } catch (e) {}\n\nlet correct = 0;\nlet attempted = 0;\nvalidResponses.forEach(r => {\n  const qNum = String(r.QuestionID);\n  const given = (r.SelectedOption || '').toString().toUpperCase();\n  if (given && given !== 'SKIP') attempted += 1;\n  if (answerKey[qNum] && given === answerKey[qNum]) correct += 1;\n});\n\nconst total = trigger.totalQuestions || Object.keys(answerKey).length;\nconst pct = total > 0 ? Math.round((correct / total) * 10000) / 100 : 0;\n\nreturn {\n  token: trigger.token,\n  error: false,\n  hasAnswers: true,\n  score: `${correct}/${total}`,\n  percentage: `${pct}%`,\n  attempted,\n  submittedAt: new Date().toISOString(),\n  status: 'Completed'\n};"
+      },
+      "id": "8a5150b2-5f0e-4921-8eca-e3cafbfa22ba",
+      "name": "Compute Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hasAnswers",
+              "leftValue": "={{ $json.hasAnswers }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "849de011-2c01-40e7-9831-20ec57d7b4bb",
+      "name": "Has Answers?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1008,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1luJ2eEcie5ezTsoH_vrgXmOyeKiW5cTEHVLhXCXPkys/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Candidates"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Token": "={{ $json.token }}",
+            "Score": "={{ $json.score }}",
+            "Status": "={{ $json.status }}",
+            "SubmittedAt": "={{ $json.submittedAt }}",
+            "Stage": "complete"
+          },
+          "matchingColumns": [
+            "Token"
+          ],
+          "schema": [
+            {
+              "id": "Token",
+              "displayName": "Token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Stage",
+              "displayName": "Stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CurrentQuestionIndex",
+              "displayName": "CurrentQuestionIndex",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "StartedAt",
+              "displayName": "StartedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SubmittedAt",
+              "displayName": "SubmittedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "LinkSentAt",
+              "displayName": "LinkSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "TestType",
+              "displayName": "TestType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "302fb727-f758-4f5a-8e18-b692f81177da",
+      "name": "Update Candidates Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1008,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "jcvezr52yKVlRZZ9",
+          "name": "Google Sheets account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ----- Return value for the calling Agent's tool result -----\n// On success, deliberately omits score/percentage text - the agent was told not\n// to state these in chat. On failure (e.g. no answers recorded), returns the\n// error message so the agent knows finalization did not happen.\nconst input = $input.first().json;\nreturn {\n  ok: !input.error,\n  message: input.error ? input.message : 'Assessment recorded and submitted for review.'\n};"
+      },
+      "id": "835d69b9-2f76-4403-a183-6d7e3b6e03e0",
+      "name": "Return to Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ----- Finalization refused: no answers were recorded -----\nconst input = $input.first().json;\nreturn {\n  ok: false,\n  message: input.message || 'No answers were recorded, so the assessment was not finalized.'\n};"
+      },
+      "id": "50b0dde3-bd81-417f-b672-1112d0aa30aa",
+      "name": "Return to Agent (No Answers)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        592
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Called by Agent": {
+      "main": [
+        [
+          {
+            "node": "Read Answer Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Answer Key": {
+      "main": [
+        [
+          {
+            "node": "Read All Responses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Responses": {
+      "main": [
+        [
+          {
+            "node": "Compute Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Score": {
+      "main": [
+        [
+          {
+            "node": "Has Answers?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Answers?": {
+      "main": [
+        [
+          {
+            "node": "Update Candidates Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return to Agent (No Answers)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Candidates Row": {
+      "main": [
+        [
+          {
+            "node": "Return to Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a2f9bf38-5c39-4f40-a708-d346fed6567d",
+  "meta": {
+    "instanceId": "9404aeea4fa13502b8ead77eaccdf8eafacec1f252e9045387a578b162db83ba"
+  },
+  "nodeGroups": [],
+  "id": "TjDREY0miyaff5qh",
+  "tags": []
+}

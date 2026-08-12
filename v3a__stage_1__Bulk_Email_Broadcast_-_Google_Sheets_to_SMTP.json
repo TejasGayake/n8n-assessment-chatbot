@@ -1,0 +1,144 @@
+{
+  "name": "v3a (stage 1) Bulk Email Broadcast - Google Sheets to SMTP",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1iEBwsXhaRgkUgUtky1EQiA4HtyO9_vG2VsRdmnbZlmo/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 600320203,
+          "mode": "list",
+          "cachedResultName": "Form responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iEBwsXhaRgkUgUtky1EQiA4HtyO9_vG2VsRdmnbZlmo/edit#gid=600320203"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "9c08603e-4a4a-41cb-bcc6-9c4fdf17b1b7",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        32,
+        0
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "IJwTS7AnDNZ7TAjp",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.Email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e575f66b-ccb3-43f5-89a3-512e400fce0e",
+      "name": "Has Email",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "tejasgayake4@gmai.com",
+        "toEmail": "={{ $('Google Sheets Trigger').item.json.Email }}",
+        "subject": "Selection for the Assessment round",
+        "emailFormat": "text",
+        "text": "=hi  {{ $('Google Sheets Trigger').item.json['Name '] }} ,\nYour Resume has been Shortlisted ,and selected for the Assessment round.\nplease note down the [JD_code : {{ $('Google Sheets Trigger').item.json.JD_code }} ] \n\nClick the below link for start start the assesment \n\nhttps://tg3142.app.n8n.cloud/webhook/9a4eaf6a-0bfa-4082-9523-0dbbb6b71f46/chat\n ",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "398db9fb-8a6f-45e5-af98-ae755baed563",
+      "name": "Send Email (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        352,
+        0
+      ],
+      "webhookId": "82819c64-f293-4322-903c-acc94bd717d5",
+      "credentials": {
+        "smtp": {
+          "id": "cvguWQWDsYjH0tMK",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Has Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d837a428-3a74-47f0-aa8b-372ce351d191",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "9404aeea4fa13502b8ead77eaccdf8eafacec1f252e9045387a578b162db83ba"
+  },
+  "nodeGroups": [],
+  "id": "pOXlN6WgzjYVQ5s6",
+  "tags": []
+}
